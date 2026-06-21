@@ -6,7 +6,7 @@ This project is for analysis and visualization only. It is not an attack predict
 
 ## Main Features
 
-- Historical overview with total alerts, alert hours, daily trends, and top regions.
+- Historical overview with national alert waves, affected oblast hours, daily trends, and top regions.
 - Regional explorer with date/source filters, daily trends, hourly-weekday heatmap, and monthly summaries.
 - Live map page using alerts.in.ua current oblast status, with a safe fallback table when map geometry is unavailable.
 - Anomaly lab with transparent rolling anomaly scores and nearby holiday/date context.
@@ -37,6 +37,8 @@ The live map uses `data/geo/ukraine_oblasts.geojson` for oblast geometry. That G
 The dashboard may help explore historical patterns, but it does not make predictions or provide safety guidance. For real-time decisions, use official alerts, local authorities, and trusted emergency channels.
 
 ## Run Locally
+
+The app is intentionally dark-first and includes `.streamlit/config.toml` so the Streamlit shell, widgets, tables, and charts use a matching dark theme.
 
 ```powershell
 python -m venv .venv
@@ -87,7 +89,7 @@ tests/                   Unit tests
 ## Methodology
 
 - Kyiv timezone conversion: source timestamps are parsed as UTC, then Kyiv-local columns are added for calendar and daily analysis.
-- Daily aggregations: alert counts and durations are aggregated by Kyiv-local date; unfinished alerts are excluded from default historical summaries.
+- Daily aggregations: overlapping oblast intervals are merged before episode counts and affected hours are aggregated by Kyiv-local date; unfinished alerts are excluded from default historical summaries.
 - Holiday proximity: Ukrainian public holidays and selected important dates are added as nearby context for daily rows.
 - Rolling anomaly score: daily region-level alert count and duration are combined into a transparent activity score and compared with a rolling regional baseline.
 - Live map status: compact alerts.in.ua oblast statuses are normalized into `active`, `partial`, `no_alert`, or `unknown`.
