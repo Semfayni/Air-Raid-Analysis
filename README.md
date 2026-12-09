@@ -104,3 +104,7 @@ tests/                   Unit tests
 - Historical results depend on source dataset coverage and schema stability.
 - The live API requires a valid local token and network access.
 - The live map uses `data/geo/ukraine_oblasts.geojson` for map geometry. Without it, the app shows a fallback status table.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
