@@ -45,7 +45,8 @@ def test_overview_kpis_ignore_unfinished_for_totals() -> None:
     kpis = overview_kpis(_featured_frame())
 
     assert not hasattr(kpis, "total_alerts")
-    assert kpis.national_alert_wave_count == 1
+    # One oblast under alert is not a national wave.
+    assert kpis.national_alert_wave_count == 0
     assert kpis.national_oblast_episode_count == 1
     assert kpis.alert_start_count == 1
     assert kpis.affected_oblast_hours == 1.0

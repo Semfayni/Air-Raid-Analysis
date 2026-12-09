@@ -22,13 +22,13 @@ def main() -> None:
 
     pages = {
         "Analysis": [
-            st.Page(anomaly_lab.render, title="Anomaly Lab", url_path="anomaly-lab"),
-            st.Page(overview.render, title="Overview", url_path="overview"),
+            st.Page(overview.render, title="Overview", url_path="overview", default=True),
             st.Page(
                 regional_explorer.render,
                 title="Regional Explorer",
                 url_path="regional-explorer",
             ),
+            st.Page(anomaly_lab.render, title="Anomaly Lab", url_path="anomaly-lab"),
             st.Page(live_map.render, title="Live Map", url_path="live-map"),
         ],
     }

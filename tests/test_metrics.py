@@ -121,8 +121,8 @@ def test_duplicate_identical_official_rows_do_not_increase_episode_count() -> No
         "source": "official",
         "oblast": "Kyivska oblast",
         "raion": "Bucha raion",
-        "hromada": "Irpin hromada",
-        "level": "hromada",
+        "hromada": None,
+        "level": "raion",
         "started_at": pd.Timestamp("2024-01-01 08:00:00+00:00"),
         "finished_at": pd.Timestamp("2024-01-01 09:00:00+00:00"),
     }
@@ -192,7 +192,7 @@ def test_intervals_beyond_merge_gap_are_separate_episodes() -> None:
     assert daily.loc[0, "oblast_episode_count"] == 3
 
 
-def test_raion_and_hromada_rows_aggregate_under_oblast() -> None:
+def test_raion_rows_aggregate_under_oblast_and_hromada_rows_are_left_out() -> None:
     daily = daily_oblast_metrics(
         _frame(
             [
@@ -220,7 +220,7 @@ def test_raion_and_hromada_rows_aggregate_under_oblast() -> None:
 
     assert daily.loc[0, "oblast_episode_count"] == 1
     assert daily.loc[0, "region"] == "Kyivska oblast"
-    assert daily.loc[0, "affected_oblast_hours"] == pytest.approx(4)
+    assert daily.loc[0, "affected_oblast_hours"] == pytest.approx(3)
 
 
 def test_official_source_is_default_for_metrics() -> None:
@@ -343,35 +343,64 @@ def test_daily_alert_start_count_uses_merged_episode_start_date() -> None:
     assert list(daily["oblast_episode_count"]) == [1, 0]
 
 
+def _oblast_alert(oblast: str, start: str, end: str) -> dict[str, object]:
+    return {
+        "oblast": oblast,
+        "source": "official",
+        "level": "oblast",
+        "started_at": pd.Timestamp(start),
+        "finished_at": pd.Timestamp(end),
+    }
+
+
+FIVE_OBLASTS = [
+    "Kyivska oblast",
+    "Lvivska oblast",
+    "Odeska oblast",
+    "Poltavska oblast",
+    "Vinnytska oblast",
+]
+
+
 def test_national_wave_count_merges_across_oblasts() -> None:
     national = national_daily_metrics(
         _frame(
             [
-                {
-                    "oblast": "Kyivska oblast",
-                    "source": "official",
-                    "started_at": pd.Timestamp("2024-01-01 08:00:00+00:00"),
-                    "finished_at": pd.Timestamp("2024-01-01 10:00:00+00:00"),
-                },
-                {
-                    "oblast": "Lvivska oblast",
-                    "source": "official",
-                    "started_at": pd.Timestamp("2024-01-01 08:30:00+00:00"),
-                    "finished_at": pd.Timestamp("2024-01-01 10:30:00+00:00"),
-                },
-                {
-                    "oblast": "Odeska oblast",
-                    "source": "official",
-                    "started_at": pd.Timestamp("2024-01-01 09:00:00+00:00"),
-                    "finished_at": pd.Timestamp("2024-01-01 11:00:00+00:00"),
-                },
+                _oblast_alert(oblast, f"2024-01-01 08:{10 * i:02d}:00+00:00", "2024-01-01 11:00:00+00:00")
+                for i, oblast in enumerate(FIVE_OBLASTS)
             ]
         )
     )
 
     assert national.loc[0, "national_alert_wave_count"] == 1
-    assert national.loc[0, "national_oblast_episode_count"] == 3
-    assert national.loc[0, "active_oblasts_count"] == 3
+    assert national.loc[0, "national_oblast_episode_count"] == 5
+    assert national.loc[0, "active_oblasts_count"] == 5
+
+
+def test_alerts_in_fewer_than_five_oblasts_are_not_a_national_wave() -> None:
+    national = national_daily_metrics(
+        _frame(
+            [
+                _oblast_alert(oblast, "2024-01-01 08:00:00+00:00", "2024-01-01 10:00:00+00:00")
+                for oblast in FIVE_OBLASTS[:4]
+            ]
+        )
+    )
+
+    assert national.loc[0, "national_alert_wave_count"] == 0
+    assert national.loc[0, "national_oblast_episode_count"] == 4
+
+
+def test_a_months_long_alert_in_one_oblast_does_not_swallow_later_waves() -> None:
+    rows = [_oblast_alert("Luhanska oblast", "2024-01-01 00:00:00+00:00", "2024-03-01 00:00:00+00:00")]
+    for day in ("2024-01-10", "2024-01-20"):
+        rows += [
+            _oblast_alert(oblast, f"{day} 08:00:00+00:00", f"{day} 10:00:00+00:00")
+            for oblast in FIVE_OBLASTS[:4]
+        ]
+    national = national_daily_metrics(_frame(rows))
+
+    assert int(national["national_alert_wave_count"].sum()) == 2
 
 
 def test_hourly_weekday_matrix_uses_merged_episode_starts() -> None:
@@ -410,7 +439,7 @@ def test_debug_national_day_metrics_reports_duplicates_and_waves() -> None:
     assert debug["raw_records_count"] == 2
     assert debug["duplicate_raw_records_count"] == 1
     assert debug["oblast_episode_starts"] == 1
-    assert debug["national_alert_waves"] == 1
+    assert debug["national_alert_waves"] == 0
 
 
 def test_non_overlapping_intervals_in_one_oblast_are_summed() -> None:
@@ -514,7 +543,7 @@ def test_audit_metric_pipeline_by_year_preserves_expected_stage_counts() -> None
     assert by_year.loc[2023, "duplicate_raw_records_count"] == 1
     assert by_year.loc[2023, "deduplicated_rows"] == 1
     assert by_year.loc[2024, "source_filtered_rows"] == 2
-    assert by_year.loc[2024, "prepared_metric_intervals"] == 2
+    assert by_year.loc[2024, "prepared_metric_intervals"] == 1
     assert by_year.loc[2024, "merged_intervals"] == 1
     assert by_year.loc[2024, "oblast_episode_count"] == 1
     assert by_year.loc[2025, "raw_loaded_rows"] == 2
@@ -570,7 +599,7 @@ def test_raion_hromada_rows_with_oblast_roll_up_in_audit() -> None:
     )
 
     row = audit.iloc[0]
-    assert row["prepared_metric_intervals"] == 2
+    assert row["prepared_metric_intervals"] == 1
     assert row["merged_intervals"] == 1
     assert row["oblast_episode_count"] == 1
     assert row["levels_present"] == ["hromada", "raion"]

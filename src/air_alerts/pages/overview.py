@@ -52,10 +52,13 @@ def render() -> None:
     with st.expander("Methodology note"):
         st.write(
             "Timestamps are converted from UTC to Kyiv local time for daily aggregation. "
-            "Duration metrics merge overlapping intervals inside each oblast before daily "
-            "summation. The overview count chart merges simultaneous oblast episodes into "
-            "national alert waves, so a broad alert window is not counted once per raw row. "
-            "Visible changes over time can reflect official dataset coverage or granularity changes."
+            "Oblast metrics use oblast- and raion-level alerts and merge overlapping intervals "
+            "inside each oblast before daily summation. Hromada-level alerts are left out: "
+            "single frontline communities stay under alert for months, which would make the "
+            "whole oblast look permanently alerted. A national alert wave is a period when at "
+            "least five oblasts are under alert at the same time. Since 2025 the official data "
+            "records most alerts per raion rather than per oblast, so some changes over time "
+            "reflect how alerts are recorded."
         )
 
     section("National Trends", "Daily national alert waves and affected oblast hours.")
