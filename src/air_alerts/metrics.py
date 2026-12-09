@@ -11,7 +11,16 @@ from air_alerts.features import KYIV_TIMEZONE, add_historical_features
 
 
 DEFAULT_METRIC_SOURCES = ("official",)
+# Hromada alerts cover single frontline communities that stay under alert for
+# months at a time. Counting them as the whole oblast being under alert made
+# Kharkivska oblast look continuously alerted from May 2024 to January 2026, so
+# oblast metrics use oblast- and raion-level alerts only.
+DEFAULT_METRIC_LEVELS = ("oblast", "raion")
 DEFAULT_MERGE_GAP_TOLERANCE = pd.Timedelta(minutes=5)
+# Since 2024 some raion is under alert almost all the time, so "any alert
+# anywhere" no longer separates one wave from the next. A national wave is a
+# period when at least this many oblasts are under alert at the same time.
+NATIONAL_WAVE_MIN_OBLASTS = 5
 EVENT_COLUMNS = [
     "analytical_region",
     "region",
@@ -87,12 +96,14 @@ def prepare_metric_events(
     *,
     include_unfinished: bool = False,
     sources: str | Iterable[str] | None = DEFAULT_METRIC_SOURCES,
+    levels: str | Iterable[str] | None = DEFAULT_METRIC_LEVELS,
 ) -> pd.DataFrame:
     """Return clean oblast-level alert intervals for analytical metrics.
 
     Raw rows can include raion or hromada records that overlap inside the same
     oblast. Dashboard duration metrics therefore start from oblast-normalized
-    intervals and later merge overlaps before any daily summation.
+    intervals and later merge overlaps before any daily summation. Rows whose
+    level is not in ``levels`` are dropped; rows without a level are kept.
     """
     featured = _ensure_featured(frame)
     events = featured.copy()
@@ -100,6 +111,7 @@ def prepare_metric_events(
     events["analytical_region"] = _oblast_region(events)
     events["region"] = events["analytical_region"]
     events = _filter_sources(events, sources)
+    events = _filter_levels(events, levels)
 
     if not include_unfinished:
         events = events[events["finished_at_kyiv"].notna()].copy()
@@ -201,7 +213,7 @@ def hourly_weekday_episode_matrix(
         return pd.DataFrame(0, index=range(7), columns=range(24))
 
     starts = merged.copy()
-    starts["weekday"] = starts["started_at_kyiv"].dt.weekday
+    starts["weekday"] = starts["started_at_kyiv"].dt.day_of_week
     starts["hour"] = starts["started_at_kyiv"].dt.hour
     matrix = starts.pivot_table(
         index="weekday",
@@ -680,11 +692,9 @@ def _national_alert_wave_counts(
 ) -> pd.DataFrame:
     if merged.empty:
         return pd.DataFrame(columns=["date", "national_alert_wave_count"])
-    national_events = merged.copy()
-    national_events["analytical_region"] = "National"
-    national_events["region"] = "National"
-    national_merged = merge_overlapping_intervals(
-        national_events,
+    national_merged = _waves_with_min_active(
+        merged,
+        min_active=NATIONAL_WAVE_MIN_OBLASTS,
         merge_gap_tolerance=merge_gap_tolerance,
     )
     if national_merged.empty:
@@ -695,6 +705,51 @@ def _national_alert_wave_counts(
         .size()
         .reset_index(name="national_alert_wave_count")
     )
+
+
+def _waves_with_min_active(
+    merged: pd.DataFrame,
+    *,
+    min_active: int,
+    merge_gap_tolerance: pd.Timedelta | str | int | float,
+) -> pd.DataFrame:
+    """Return periods when at least ``min_active`` oblasts are under alert at once."""
+    columns = ["analytical_region", "region", "started_at_kyiv", "finished_at_kyiv"]
+    if merged.empty:
+        return pd.DataFrame(columns=columns)
+    edges = pd.concat(
+        [
+            pd.DataFrame({"time": merged["started_at_kyiv"], "change": 1}),
+            pd.DataFrame({"time": merged["finished_at_kyiv"], "change": -1}),
+        ],
+        ignore_index=True,
+    )
+    # Ends sort before starts at the same instant, so touching intervals do not
+    # briefly count as overlapping.
+    edges = edges.sort_values(["time", "change"], kind="mergesort", ignore_index=True)
+    edges["active"] = edges["change"].cumsum()
+
+    periods = []
+    start = None
+    for time, active in zip(edges["time"], edges["active"]):
+        if start is None and active >= min_active:
+            start = time
+        elif start is not None and active < min_active:
+            periods.append((start, time))
+            start = None
+
+    waves = pd.DataFrame(
+        {
+            "analytical_region": "National",
+            "region": "National",
+            "started_at_kyiv": [p[0] for p in periods],
+            "finished_at_kyiv": [p[1] for p in periods],
+        },
+        columns=columns,
+    )
+    if waves.empty:
+        return waves
+    return merge_overlapping_intervals(waves, merge_gap_tolerance=merge_gap_tolerance)
 
 
 def _with_start_year(frame: pd.DataFrame) -> pd.DataFrame:
@@ -771,6 +826,18 @@ def _filter_sources(
     if source_values is None or "source" not in frame.columns:
         return frame.copy()
     return frame[frame["source"].isin(source_values)].copy()
+
+
+def _filter_levels(
+    frame: pd.DataFrame,
+    levels: str | Iterable[str] | None,
+) -> pd.DataFrame:
+    level_values = _normalize_sources(levels)
+    if level_values is None or "level" not in frame.columns:
+        return frame.copy()
+    level = frame["level"].astype("string").str.strip().str.lower()
+    keep = level.isna() | level.isin([value.lower() for value in level_values])
+    return frame[keep].copy()
 
 
 def _normalize_sources(sources: str | Iterable[str] | None) -> tuple[str, ...] | None:

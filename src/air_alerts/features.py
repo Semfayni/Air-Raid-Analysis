@@ -247,7 +247,7 @@ def _add_calendar_columns(frame: pd.DataFrame) -> None:
     started = frame["started_at_kyiv"].dt
     frame["date"] = started.date
     frame["hour"] = started.hour
-    frame["weekday"] = started.weekday
+    frame["weekday"] = started.day_of_week
     frame["weekday_name"] = started.day_name()
     frame["month"] = started.month
     frame["year"] = started.year

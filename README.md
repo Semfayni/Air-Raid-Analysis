@@ -82,23 +82,29 @@ src/air_alerts/
   dashboard.py           Pure helpers for overview and regional pages
   anomaly_view.py        Pure helpers for anomaly lab tables/summaries
   pages/                 Streamlit pages
-reports/                 Submission reflection and checklist
+reports/                 Reflection on what broke and how it was fixed
 tests/                   Unit tests
 ```
 
 ## Methodology
 
 - Kyiv timezone conversion: source timestamps are parsed as UTC, then Kyiv-local columns are added for calendar and daily analysis.
-- Daily aggregations: overlapping oblast intervals are merged before episode counts and affected hours are aggregated by Kyiv-local date; unfinished alerts are excluded from default historical summaries.
+- Daily aggregations: oblast- and raion-level alerts are merged inside each oblast before episode counts and affected hours are aggregated by Kyiv-local date; unfinished alerts are excluded from default historical summaries.
+- Hromada-level alerts are left out of oblast metrics. Single frontline communities stay under alert for months, and counting them made whole oblasts look continuously alerted (Kharkivska oblast from May 2024 to January 2026).
+- National alert waves: a wave is a period when at least five oblasts are under alert at the same time. Since 2024 some raion is under alert almost all the time, so "any alert anywhere" no longer separates one wave from the next.
 - Holiday proximity: Ukrainian public holidays and selected important dates are added as nearby context for daily rows.
 - Rolling anomaly score: daily region-level alert count and duration are combined into a transparent activity score and compared with a rolling regional baseline.
 - Live map status: compact alerts.in.ua oblast statuses are normalized into `active`, `partial`, `no_alert`, or `unknown`.
 
 ## Limitations
 
+- Since 2025 the official dataset records most alerts per raion instead of per oblast, so some changes over time reflect how alerts are recorded.
 - The anomaly lab highlights unusual activity for inspection; it does not explain why activity occurred.
 - Holiday proximity is context, not proof of a relationship.
 - Historical results depend on source dataset coverage and schema stability.
 - The live API requires a valid local token and network access.
 - The live map uses `data/geo/ukraine_oblasts.geojson` for map geometry. Without it, the app shows a fallback status table.
 
+## License
+
+MIT. See [LICENSE](LICENSE).

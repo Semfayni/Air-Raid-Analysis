@@ -10,7 +10,7 @@ from air_alerts.features import add_historical_features
 from air_alerts.metrics import build_metric_tables
 
 
-METRIC_CACHE_SCHEMA_VERSION = "metric-schema-v2-national-waves"
+METRIC_CACHE_SCHEMA_VERSION = "metric-schema-v3-oblast-raion-waves"
 
 
 @st.cache_data(show_spinner="Loading historical alert data...")
